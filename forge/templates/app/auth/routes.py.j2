@@ -1,0 +1,115 @@
+from datetime import datetime, timedelta
+from flask import Blueprint, request
+from flask_jwt_extended import create_access_token, create_refresh_token, jwt_required, get_jwt_identity
+from ..extensions import db, mail
+from .models import User, EmailOTP, ResetToken
+import random, string
+from flask_mail import Message
+import os
+
+auth_bp = Blueprint("auth", __name__)
+
+@auth_bp.post("/register")
+def register():
+    data = request.get_json() or {}
+    email = data.get("email"); password = data.get("password")
+    if not email or not password:
+        return {"message": "email & password requis"}, 400
+    if User.query.filter_by(email=email).first():
+        return {"message": "email déjà utilisé"}, 400
+    u = User(email=email)
+    u.set_password(password)
+    db.session.add(u); db.session.commit()
+    _send_email_otp(u)
+    return {"message": "créé, OTP envoyé"}, 201
+
+@auth_bp.post("/confirm-email")
+def confirm_email():
+    d = request.get_json() or {}
+    email, code = d.get("email"), d.get("code")
+    u = User.query.filter_by(email=email).first()
+    if not u: return {"message": "user"}, 404
+    otp = EmailOTP.query.filter_by(user_id=u.id, code=code, used=False).first()
+    if not otp or otp.expires_at < datetime.utcnow():
+        return {"message": "OTP invalide"}, 400
+    otp.used = True; u.email_confirmed = True; db.session.commit()
+    return {"message": "email confirmé"}
+
+@auth_bp.post("/login")
+def login():
+    d = request.get_json() or {}
+    email, password = d.get("email"), d.get("password")
+    u = User.query.filter_by(email=email).first()
+    if not u or not u.check_password(password):
+        return {"message": "invalid creds"}, 401
+    if not u.is_active:
+        return {"message": "inactive"}, 403
+    add_claims = {"perms": _user_permissions(u)}
+    return {
+        "access": create_access_token(identity=u.id, additional_claims=add_claims),
+        "refresh": create_refresh_token(identity=u.id)
+    }
+
+@auth_bp.post("/reset/request")
+def reset_request():
+    d = request.get_json() or {}
+    email = d.get("email")
+    u = User.query.filter_by(email=email).first()
+    if not u: return {"message": "ok"}  # ne pas révéler
+    tok = _issue_reset(u)
+    _send_mail(email, "Reset password", f"Token: {tok}")
+    return {"message": "ok"}
+
+@auth_bp.post("/reset/confirm")
+def reset_confirm():
+    d = request.get_json() or {}
+    email, token, new = d.get("email"), d.get("token"), d.get("new_password")
+    u = User.query.filter_by(email=email).first()
+    if not u: return {"message": "user"}, 404
+    rt = ResetToken.query.filter_by(user_id=u.id, token=token, used=False).first()
+    if not rt or rt.expires_at < datetime.utcnow():
+        return {"message": "invalid"}, 400
+    u.set_password(new); rt.used=True; db.session.commit()
+    return {"message": "changed"}
+
+@auth_bp.get("/me")
+@jwt_required()
+def me():
+    from flask_jwt_extended import get_jwt_identity
+    uid = get_jwt_identity()
+    u = User.query.get(uid)
+    return {"id": u.id, "email": u.email, "email_confirmed": u.email_confirmed}
+
+# helpers
+
+def _user_permissions(user):
+    # à compléter si vous mappez réellement via Role/Permission
+    # par défaut, on donne tout en lecture seule
+    return ["*:*:read"]
+
+
+def _send_email_otp(user):
+    code = f"{random.randint(100000, 999999)}"
+    expires = datetime.utcnow() + timedelta(minutes=int(os.getenv("OTP_EXP_MINUTES", 10)))
+    from .models import EmailOTP
+    otp = EmailOTP(user_id=user.id, code=code, expires_at=expires)
+    db.session.add(otp); db.session.commit()
+    _send_mail(user.email, "Votre OTP", f"Code: {code}")
+
+
+def _issue_reset(user):
+    tok = ''.join(random.choices(string.ascii_letters + string.digits, k=48))
+    expires = datetime.utcnow() + timedelta(minutes=int(os.getenv("RESET_TOKEN_EXP_MINUTES", 30)))
+    from .models import ResetToken
+    rt = ResetToken(user_id=user.id, token=tok, expires_at=expires)
+    db.session.add(rt); db.session.commit()
+    return tok
+
+
+def _send_mail(to, subject, body):
+    try:
+        msg = Message(subject=subject, recipients=[to], body=body)
+        mail.send(msg)
+    except Exception as e:
+        # en dev: ne pas planter si SMTP absent
+        print("MAIL ERROR:", e)

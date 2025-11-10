@@ -1,0 +1,11 @@
+import click
+from flask import current_app
+from .extensions import db
+
+@click.group()
+def manage():
+    pass
+
+@manage.command()
+def create_tables():
+    db.create_all()

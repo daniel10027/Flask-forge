@@ -1,0 +1,35 @@
+from marshmallow import fields, validate
+from ..extensions import ma
+from .models import User
+
+class UserCreateSchema(ma.Schema):
+    email = fields.Email(required=True)
+    password = fields.String(required=True, validate=validate.Length(min=6))
+    phone = fields.String(required=False, allow_none=True)
+
+class LoginSchema(ma.Schema):
+    email = fields.Email(required=True)
+    password = fields.String(required=True)
+
+class EmailSchema(ma.Schema):
+    email = fields.Email(required=True)
+
+class OTPConfirmSchema(ma.Schema):
+    email = fields.Email(required=True)
+    code = fields.String(required=True, validate=validate.Length(equal=6))
+
+class ResetConfirmSchema(ma.Schema):
+    email = fields.Email(required=True)
+    token = fields.String(required=True)
+    new_password = fields.String(required=True, validate=validate.Length(min=6))
+
+class UserSchema(ma.SQLAlchemyAutoSchema):
+    class Meta:
+        model = User
+        load_instance = True
+        include_fk = True
+        ordered = True
+    id = fields.Integer(dump_only=True)
+    email = fields.Email()
+    phone = fields.String()
+    email_confirmed = fields.Boolean()

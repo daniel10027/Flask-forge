@@ -1,0 +1,21 @@
+from flask import current_app, request
+from flask_jwt_extended import verify_jwt_in_request, get_jwt
+from functools import wraps
+
+
+def register_policies(app):
+    app.config.setdefault("PERMISSION_ENFORCEMENT", True)
+
+
+def permit(permission_code):
+    def deco(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            verify_jwt_in_request()
+            claims = get_jwt() or {}
+            perms = set(claims.get("perms", []))
+            if permission_code not in perms:
+                return {"message": "Forbidden"}, 403
+            return fn(*args, **kwargs)
+        return wrapper
+    return deco

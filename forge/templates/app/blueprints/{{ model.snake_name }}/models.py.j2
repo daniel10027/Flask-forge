@@ -1,0 +1,9 @@
+from ...extensions import db
+
+class {{ model.class_name }}(db.Model):
+    __tablename__ = "{{ model.table }}"
+    {% for c in model.columns %}
+    {{ c.name }} = db.Column(db.{{ 'Integer' if c.type.startswith('INTEGER') else 'Text' if 'TEXT' in c.type else 'String(255)' }},
+                             primary_key={{ 'True' if c.primary_key else 'False' }},
+                             nullable={{ 'False' if not c.nullable else 'True' }})
+    {% endfor %}

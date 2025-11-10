@@ -1,0 +1,9 @@
+from flask import current_app
+from flask_smorest import Api
+
+
+def register_openapi(app):
+    # Flask-Smorest Api déjà initialisé dans extensions, juste pour clarifier l’UI
+    api: Api = app.extensions["smorest"]
+    # Les blueprints CRUD générés seront enregistrés par fichier routes.py
+    pass

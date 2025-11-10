@@ -1,0 +1,46 @@
+from flask import Blueprint, request
+from flask_jwt_extended import jwt_required
+from ...extensions import db
+from .models import {{ model.class_name }}
+from .schemas import {{ model.class_name }}Schema
+from ...common.pagination import paginate
+
+bp = Blueprint("{{ model.snake_name }}", __name__)
+schema = {{ model.class_name }}Schema()
+list_schema = {{ model.class_name }}Schema(many=True)
+
+@bp.get("/")
+@jwt_required()
+def list_items():
+    q = {{ model.class_name }}.query
+    return paginate(q, schema=list_schema)
+
+@bp.get("/<int:pk>")
+@jwt_required()
+def get_item(pk):
+    obj = {{ model.class_name }}.query.get_or_404(pk)
+    return schema.dump(obj)
+
+@bp.post("/")
+@jwt_required()
+def create_item():
+    data = schema.load(request.get_json())
+    db.session.add(data)
+    db.session.commit()
+    return schema.dump(data), 201
+
+@bp.put("/<int:pk>")
+@jwt_required()
+def update_item(pk):
+    obj = {{ model.class_name }}.query.get_or_404(pk)
+    data = schema.load(request.get_json(), instance=obj, partial=False)
+    db.session.commit()
+    return schema.dump(data)
+
+@bp.delete("/<int:pk>")
+@jwt_required()
+def delete_item(pk):
+    obj = {{ model.class_name }}.query.get_or_404(pk)
+    db.session.delete(obj)
+    db.session.commit()
+    return {"deleted": True}

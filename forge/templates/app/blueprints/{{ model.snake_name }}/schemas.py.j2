@@ -1,0 +1,7 @@
+from ...extensions import ma
+
+class {{ model.class_name }}Schema(ma.SQLAlchemyAutoSchema):
+    class Meta:
+        include_fk = True
+        load_instance = True
+        ordered = True
