@@ -356,5 +356,3 @@ flask --app app run --port 8000 --debug
 # Docs:
 #   Swagger → /docs/swagger
 #   ReDoc   → /docs/redoc
-```#   F l a s k - f o r g e  
- 
